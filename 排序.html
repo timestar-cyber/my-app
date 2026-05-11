@@ -1,0 +1,1285 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <link rel="manifest" href="manifest.json">
+    <script>
+    if('serviceWorker' in navigator){
+  navigator.serviceWorker.register('service-worker.js');
+  }
+    </script>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0, minimum-scale=1.0">
+    <title>计划现实 · 左右视图</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: "PingFang SC", "Microsoft Yahei", system-ui, -apple-system, sans-serif;
+        }
+
+        body {
+            background: #f8f6f2;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+            overflow: hidden;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        /* ===== 顶部双标签 ===== */
+        .top-bar {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 28px;
+            padding: 14px 20px 8px;
+            background: #fff;
+            flex-shrink: 0;
+            z-index: 10;
+        }
+        .tag {
+            font-size: 20px;
+            font-weight: 700;
+            letter-spacing: 1px;
+            padding: 6px 24px;
+            border-radius: 22px;
+            color: #fff;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.08);
+        }
+        .plan-tag {
+            background: #34c759;
+        }
+        .actual-tag {
+            background: #007aff;
+        }
+
+        /* ===== 日期行 ===== */
+        .date-row {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 6px 20px 6px;
+            background: #fff;
+            flex-shrink: 0;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .date-badge {
+            background: #ffcccc;
+            padding: 6px 18px;
+            border-radius: 18px;
+            font-size: 16px;
+            font-weight: 600;
+            color: #333;
+            letter-spacing: 0.5px;
+        }
+        .add-day-mini {
+            background: #ff6b6b;
+            color: #fff;
+            border: none;
+            padding: 6px 16px;
+            border-radius: 16px;
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: 0.2s;
+            white-space: nowrap;
+        }
+        .add-day-mini:active {
+            background: #e55a5a;
+            transform: scale(0.95);
+        }
+
+        /* ===== 统计栏 ===== */
+        .stats-row {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 8px;
+            padding: 4px 12px 8px;
+            background: #fff;
+            flex-shrink: 0;
+            flex-wrap: wrap;
+        }
+        .stat-item {
+            background: #f0f0f5;
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 11px;
+            color: #555;
+            font-weight: 500;
+            white-space: nowrap;
+            letter-spacing: 0.3px;
+        }
+        .stat-item .stat-value {
+            font-weight: 700;
+            color: #ff6b6b;
+            margin-left: 2px;
+        }
+
+        /* ===== 滑动容器 ===== */
+        .swiper-wrap {
+            flex: 1;
+            overflow: hidden;
+            position: relative;
+            min-height: 0;
+            background: #f8f6f2;
+        }
+        .swiper {
+            display: flex;
+            height: 100%;
+            transition: transform 0.32s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+        }
+        .swiper-item {
+            min-width: 100vw;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            position: relative;
+            padding: 8px 6px 0;
+        }
+
+        /* ===== 左右双栏区域 ===== */
+        .dual-panel {
+            display: flex;
+            flex: 1;
+            min-height: 0;
+            gap: 0;
+            position: relative;
+            padding: 0 4px;
+        }
+
+        /* 左侧计划栏 */
+        .plan-column {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+            background: #fff;
+            border-radius: 16px 0 0 16px;
+            box-shadow: -2px 0 8px rgba(0,0,0,0.04);
+            overflow: hidden;
+            position: relative;
+        }
+
+        .column-header {
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 4px 8px;
+            background: transparent;
+            border-bottom: none;
+        }
+
+        .sort-btn {
+            font-size: 13px;
+            color: #666;
+            background: rgba(0,0,0,0.03);
+            border: 1px solid #e0e0e0;
+            padding: 4px 12px;
+            border-radius: 14px;
+            cursor: pointer;
+            font-weight: 500;
+            transition: 0.2s;
+            margin-right: auto;
+        }
+        .sort-btn:active {
+            background: #eee;
+            color: #333;
+        }
+        .sort-btn.active {
+            background: #ff6b6b;
+            color: #fff;
+            border-color: #ff6b6b;
+        }
+
+        .expand-btn {
+            font-size: 13px;
+            color: #666;
+            background: rgba(0,0,0,0.03);
+            border: 1px solid #e0e0e0;
+            padding: 4px 12px;
+            border-radius: 14px;
+            cursor: pointer;
+            font-weight: 500;
+            transition: 0.2s;
+        }
+        .expand-btn:active {
+            background: #eee;
+            color: #333;
+        }
+
+        .column-scroll {
+            flex: 1;
+            overflow-y: auto;
+            padding: 6px 10px 14px;
+            -webkit-overflow-scrolling: touch;
+            min-height: 0;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .column-scroll .empty-note {
+            text-align: center;
+            color: #c0c0c0;
+            font-size: 13px;
+            padding: 30px 0;
+            pointer-events: none;
+        }
+
+        /* 计划卡片基础样式 */
+        .plan-card {
+            background: #fafffb;
+            padding: 12px 12px;
+            border-radius: 12px;
+            font-size: 14px;
+            line-height: 1.5;
+            cursor: pointer;
+            border: 1px solid #e2f0e5;
+            word-break: break-word;
+            transition: 0.15s;
+            position: relative;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .plan-card:active {
+            filter: brightness(0.95);
+        }
+        .plan-card.done {
+            text-decoration: line-through;
+            color: #aaa;
+            opacity: 0.65;
+        }
+        .plan-card .card-content {
+            flex: 1;
+            min-width: 0;
+        }
+        .plan-card .move-btns {
+            display: none;
+            flex-direction: column;
+            gap: 2px;
+            flex-shrink: 0;
+        }
+        .plan-card.sort-mode .move-btns {
+            display: flex;
+        }
+        .plan-card .move-btn {
+            width: 24px;
+            height: 24px;
+            border: 1px solid #ddd;
+            border-radius: 6px;
+            background: #fff;
+            cursor: pointer;
+            font-size: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #666;
+            transition: 0.15s;
+            line-height: 1;
+            padding: 0;
+        }
+        .plan-card .move-btn:active {
+            background: #f0f0f0;
+            border-color: #ff6b6b;
+            color: #ff6b6b;
+        }
+        .plan-card .move-btn:disabled {
+            opacity: 0.3;
+            cursor: not-allowed;
+        }
+
+        /* 计划卡片颜色变体 */
+        .plan-card.color-red {
+            background: #ffe8e8;
+            border-color: #ffcccc;
+        }
+        .plan-card.color-green {
+            background: #e8ffe8;
+            border-color: #ccffcc;
+        }
+        .plan-card.color-blue {
+            background: #e8e8ff;
+            border-color: #ccccff;
+        }
+        .plan-card.color-default {
+            background: #fafffb;
+            border-color: #e2f0e5;
+        }
+
+        /* 现实卡片基础样式 */
+        .actual-card {
+            background: #f6faff;
+            padding: 12px 12px;
+            border-radius: 12px;
+            font-size: 14px;
+            line-height: 1.5;
+            cursor: pointer;
+            border: 1px solid #e2ebf6;
+            word-break: break-word;
+            transition: 0.15s;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: baseline;
+            gap: 4px;
+        }
+        .actual-card:active {
+            filter: brightness(0.95);
+        }
+
+        /* 现实卡片颜色变体 */
+        .actual-card.color-red {
+            background: #ffe8e8;
+            border-color: #ffcccc;
+        }
+        .actual-card.color-green {
+            background: #e8ffe8;
+            border-color: #ccffcc;
+        }
+        .actual-card.color-blue {
+            background: #e8e8ff;
+            border-color: #ccccff;
+        }
+        .actual-card.color-default {
+            background: #f6faff;
+            border-color: #e2ebf6;
+        }
+
+        .time-chip {
+            display: inline-block;
+            background: #007aff;
+            color: #fff;
+            font-size: 12px;
+            font-weight: 600;
+            padding: 2px 10px;
+            border-radius: 12px;
+            margin-right: 2px;
+            white-space: nowrap;
+            letter-spacing: 0.3px;
+        }
+
+        /* 中间红色分界线 */
+        .divider-line {
+            width: 6px;
+            background: #ff3b3b;
+            flex-shrink: 0;
+            border-radius: 3px;
+            margin: 0 2px;
+            box-shadow: 0 0 8px rgba(255, 59, 59, 0.4);
+            align-self: stretch;
+        }
+
+        /* 右侧现实栏 */
+        .actual-column {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            min-width: 0;
+            background: #fff;
+            border-radius: 0 16px 16px 0;
+            box-shadow: 2px 0 8px rgba(0,0,0,0.04);
+            overflow: hidden;
+            position: relative;
+        }
+
+        /* ===== 颜色选择弹窗 ===== */
+        .color-picker-mask {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.5);
+            z-index: 1500;
+            display: none;
+            justify-content: center;
+            align-items: center;
+        }
+        .color-picker-mask.show {
+            display: flex;
+        }
+        .color-picker {
+            background: #fff;
+            border-radius: 20px;
+            padding: 24px 20px;
+            width: 280px;
+            box-shadow: 0 20px 40px rgba(0,0,0,0.2);
+        }
+        .color-picker-title {
+            text-align: center;
+            font-size: 16px;
+            font-weight: 700;
+            margin-bottom: 20px;
+            color: #333;
+        }
+        .color-options {
+            display: flex;
+            gap: 20px;
+            justify-content: center;
+            margin-bottom: 20px;
+        }
+        .color-option {
+            width: 50px;
+            height: 50px;
+            border-radius: 25px;
+            cursor: pointer;
+            transition: all 0.2s;
+            border: 3px solid transparent;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        .color-option:active {
+            transform: scale(1.1);
+        }
+        .color-option.selected {
+            border-color: #333;
+            box-shadow: 0 0 0 3px rgba(0,0,0,0.1);
+        }
+        .color-option.red {
+            background: #ffcccc;
+        }
+        .color-option.green {
+            background: #ccffcc;
+        }
+        .color-option.blue {
+            background: #ccccff;
+        }
+        .color-option.default {
+            background: #f5f5f5;
+        }
+        .color-confirm-btn {
+            width: 100%;
+            padding: 12px;
+            border: none;
+            border-radius: 14px;
+            font-size: 16px;
+            font-weight: 700;
+            cursor: pointer;
+            color: #fff;
+            background: #007aff;
+            transition: 0.2s;
+        }
+        .color-confirm-btn:active {
+            background: #005bbf;
+            transform: scale(0.97);
+        }
+
+        /* ===== 总结区域 ===== */
+        .summary-block {
+            margin: 10px 6px 6px;
+            background: #fffef5;
+            padding: 10px 14px;
+            border-radius: 14px;
+            flex-shrink: 0;
+            border: 1px solid #f0e5b0;
+            cursor: pointer;
+            transition: 0.2s;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.03);
+        }
+        .summary-block:active {
+            background: #fffde0;
+        }
+        .summary-label {
+            font-weight: 700;
+            font-size: 14px;
+            color: #f57c00;
+            margin-bottom: 4px;
+            display: flex;
+            align-items: center;
+            gap: 5px;
+        }
+        .summary-text {
+            color: #555;
+            line-height: 1.5;
+            min-height: 22px;
+            font-size: 13px;
+        }
+        .summary-text.placeholder {
+            color: #bfbfbf;
+            font-style: italic;
+        }
+
+        /* ===== 底部添加栏 ===== */
+        .bottom-actions {
+            flex-shrink: 0;
+            display: flex;
+            gap: 10px;
+            padding: 10px 12px;
+            background: #fff;
+            border-top: 1px solid #eee;
+            z-index: 10;
+        }
+        .bottom-actions button {
+            flex: 1;
+            border: none;
+            padding: 13px;
+            border-radius: 14px;
+            font-size: 16px;
+            font-weight: 700;
+            cursor: pointer;
+            color: #fff;
+            letter-spacing: 0.8px;
+            transition: all 0.2s;
+            box-shadow: 0 6px 14px rgba(0,0,0,0.08);
+        }
+        .bottom-actions button:active {
+            transform: scale(0.95);
+            opacity: 0.85;
+        }
+        .btn-plan {
+            background: #34c759;
+        }
+        .btn-actual {
+            background: #007aff;
+        }
+
+        /* ===== 全屏弹窗 ===== */
+        .full-mask {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: #fff;
+            z-index: 999;
+            display: none;
+            flex-direction: column;
+            padding: 12px;
+        }
+        .full-mask.show {
+            display: flex;
+        }
+        .full-top {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            padding: 8px 0 14px;
+            border-bottom: 1px solid #eee;
+            flex-shrink: 0;
+        }
+        .full-title {
+            font-size: 19px;
+            font-weight: 700;
+            color: #222;
+        }
+        .back-full {
+            position: absolute;
+            left: 0;
+            top: 50%;
+            transform: translateY(-50%);
+            color: #ff3333;
+            font-size: 16px;
+            cursor: pointer;
+            padding: 8px 14px;
+            border-radius: 20px;
+            font-weight: 500;
+        }
+        .back-full:active {
+            background: #fff0f0;
+        }
+        .full-list {
+            flex: 1;
+            overflow-y: auto;
+            padding: 12px 0;
+            -webkit-overflow-scrolling: touch;
+        }
+        .full-item {
+            padding: 14px;
+            background: #f9f9f9;
+            border-radius: 12px;
+            margin-bottom: 10px;
+            font-size: 15px;
+            cursor: pointer;
+            border: 1px solid #eee;
+            word-break: break-word;
+        }
+        .full-item:active {
+            filter: brightness(0.95);
+        }
+        .full-item.done {
+            text-decoration: line-through;
+            color: #999;
+            opacity: 0.65;
+        }
+
+        /* 全屏条目颜色变体 */
+        .full-item.color-red {
+            background: #ffe8e8;
+            border-color: #ffcccc;
+        }
+        .full-item.color-green {
+            background: #e8ffe8;
+            border-color: #ccffcc;
+        }
+        .full-item.color-blue {
+            background: #e8e8ff;
+            border-color: #ccccff;
+        }
+        .full-item.color-default {
+            background: #f9f9f9;
+            border-color: #eee;
+        }
+
+        .toast {
+            position: fixed;
+            top: 45%;
+            left: 50%;
+            transform: translate(-50%, -50%) scale(0.85);
+            background: rgba(30, 30, 30, 0.82);
+            color: #fff;
+            padding: 10px 24px;
+            border-radius: 24px;
+            font-size: 14px;
+            z-index: 2000;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.22s, transform 0.22s;
+            white-space: nowrap;
+        }
+        .toast.show {
+            opacity: 1;
+            transform: translate(-50%, -50%) scale(1);
+        }
+
+        .column-scroll::-webkit-scrollbar,
+        .full-list::-webkit-scrollbar {
+            width: 3px;
+        }
+        .column-scroll::-webkit-scrollbar-thumb,
+        .full-list::-webkit-scrollbar-thumb {
+            background: #d4d4d4;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 顶部标签 -->
+    <div class="top-bar">
+        <span class="tag plan-tag">计划</span>
+        <span class="tag actual-tag">现实</span>
+    </div>
+
+    <!-- 日期与新建 -->
+    <div class="date-row">
+        <span class="date-badge" id="curDate">2026.5.9</span>
+        <button class="add-day-mini" onclick="createNewDay()">＋ 新建一天</button>
+    </div>
+
+    <!-- 统计栏 -->
+    <div class="stats-row" id="statsRow">
+        <span class="stat-item">📊 今日：<span class="stat-value" id="statToday">-</span></span>
+        <span class="stat-item">📅 近七天：<span class="stat-value" id="stat7Days">-</span></span>
+        <span class="stat-item">🗓️ 近一月：<span class="stat-value" id="stat30Days">-</span></span>
+    </div>
+
+    <!-- 滑动容器 -->
+    <div class="swiper-wrap" id="swiperWrap">
+        <div class="swiper" id="swiper"></div>
+    </div>
+
+    <!-- 底部添加按钮 -->
+    <div class="bottom-actions">
+        <button class="btn-plan" onclick="addPlan()">＋ 添加计划</button>
+        <button class="btn-actual" onclick="addActual()">＋ 添加现实</button>
+    </div>
+
+    <!-- 颜色选择弹窗 -->
+    <div class="color-picker-mask" id="colorPickerMask">
+        <div class="color-picker">
+            <div class="color-picker-title">🎨 选择背景颜色</div>
+            <div class="color-options">
+                <div class="color-option red" onclick="selectColor('red')" data-color="red"></div>
+                <div class="color-option green" onclick="selectColor('green')" data-color="green"></div>
+                <div class="color-option blue" onclick="selectColor('blue')" data-color="blue"></div>
+                <div class="color-option default selected" onclick="selectColor('default')" data-color="default"></div>
+            </div>
+            <button class="color-confirm-btn" onclick="confirmColor()">确认添加</button>
+        </div>
+    </div>
+
+    <!-- 计划全屏弹窗 -->
+    <div class="full-mask" id="planFullMask">
+        <div class="full-top">
+            <span class="back-full" onclick="closePlanFull()">← 返回</span>
+            <span class="full-title">📋 计划列表</span>
+        </div>
+        <div class="full-list" id="planFullList"></div>
+    </div>
+
+    <!-- 现实全屏弹窗 -->
+    <div class="full-mask" id="actualFullMask">
+        <div class="full-top">
+            <span class="back-full" onclick="closeActualFull()">← 返回</span>
+            <span class="full-title">📝 现实记录</span>
+        </div>
+        <div class="full-list" id="actualFullList"></div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+
+    <script>
+        (function() {
+            // ========== 数据管理 ==========
+            let dayList = [];
+            let currentIndex = 0;
+            let startX = 0;
+            let startY = 0;
+            let curFullDayIdx = 0;
+            let toastTimer = null;
+            let selectedColor = 'default';
+            let pendingItemType = null;
+            let pendingItemText = null;
+            let sortModeActive = false;
+
+            function getNowDate() {
+                const d = new Date();
+                return `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`;
+            }
+
+            function getFutureDate(daysFromNow) {
+                const d = new Date();
+                d.setDate(d.getDate() + daysFromNow);
+                return `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`;
+            }
+
+            function showToast(msg) {
+                const toast = document.getElementById('toast');
+                toast.textContent = msg;
+                toast.classList.add('show');
+                clearTimeout(toastTimer);
+                toastTimer = setTimeout(() => toast.classList.remove('show'), 1400);
+            }
+
+            function loadStorage() {
+                const raw = localStorage.getItem('dayTimeData_v10');
+                if (raw) {
+                    try { dayList = JSON.parse(raw); } catch (e) { dayList = []; }
+                }
+            }
+
+            function saveStorage() {
+                localStorage.setItem('dayTimeData_v10', JSON.stringify(dayList));
+            }
+
+            function escapeHTML(str) {
+                const div = document.createElement('div');
+                div.textContent = str;
+                return div.innerHTML;
+            }
+
+            // ========== 颜色选择器 ==========
+            window.selectColor = function(color) {
+                selectedColor = color;
+                document.querySelectorAll('.color-option').forEach(opt => {
+                    opt.classList.remove('selected');
+                });
+                document.querySelector(`.color-option[data-color="${color}"]`).classList.add('selected');
+            };
+
+            window.confirmColor = function() {
+                document.getElementById('colorPickerMask').classList.remove('show');
+                document.body.style.overflow = '';
+
+                if (pendingItemType === 'plan') {
+                    addPlanWithColor(pendingItemText, selectedColor);
+                } else if (pendingItemType === 'actual') {
+                    addActualWithColor(pendingItemText, selectedColor);
+                }
+
+                pendingItemType = null;
+                pendingItemText = null;
+                selectedColor = 'default';
+            };
+
+            // ========== 排序功能（上移/下移按钮） ==========
+            window.movePlanUp = function(dayIdx, itemId) {
+                const day = dayList[dayIdx];
+                const allItems = day.list;
+                const planItems = allItems.filter(item => item.plan && item.plan.trim());
+                const planIdx = planItems.findIndex(item => item.id === itemId);
+                
+                if (planIdx <= 0) return;
+                
+                const currentItem = planItems[planIdx];
+                const prevItem = planItems[planIdx - 1];
+                
+                const allCurrentIdx = allItems.findIndex(item => item.id === currentItem.id);
+                const allPrevIdx = allItems.findIndex(item => item.id === prevItem.id);
+                
+                const [movedItem] = allItems.splice(allCurrentIdx, 1);
+                allItems.splice(allPrevIdx, 0, movedItem);
+                
+                saveStorage();
+                renderSwiper();
+                showToast('已上移 ✓');
+            };
+
+            window.movePlanDown = function(dayIdx, itemId) {
+                const day = dayList[dayIdx];
+                const allItems = day.list;
+                const planItems = allItems.filter(item => item.plan && item.plan.trim());
+                const planIdx = planItems.findIndex(item => item.id === itemId);
+                
+                if (planIdx >= planItems.length - 1) return;
+                
+                const currentItem = planItems[planIdx];
+                const nextItem = planItems[planIdx + 1];
+                
+                const allCurrentIdx = allItems.findIndex(item => item.id === currentItem.id);
+                const allNextIdx = allItems.findIndex(item => item.id === nextItem.id);
+                
+                const [movedItem] = allItems.splice(allCurrentIdx, 1);
+                allItems.splice(allNextIdx, 0, movedItem);
+                
+                saveStorage();
+                renderSwiper();
+                showToast('已下移 ✓');
+            };
+
+            // 切换排序模式
+            window.toggleSortMode = function(dayIdx) {
+                sortModeActive = !sortModeActive;
+                const planScroll = document.getElementById(`planScroll-${dayIdx}`);
+                if (!planScroll) return;
+                
+                const cards = planScroll.querySelectorAll('.plan-card');
+                const sortBtn = document.querySelector(`.sort-btn`);
+                
+                if (sortModeActive) {
+                    cards.forEach(card => card.classList.add('sort-mode'));
+                    if (sortBtn) sortBtn.classList.add('active');
+                    showToast('排序模式已开启');
+                } else {
+                    cards.forEach(card => card.classList.remove('sort-mode'));
+                    if (sortBtn) sortBtn.classList.remove('active');
+                    showToast('排序模式已关闭');
+                }
+            };
+
+            // ========== 统计计算 ==========
+            function calculateCompletionRate(day) {
+                if (!day || !day.list) return null;
+                const planItems = day.list.filter(item => item.plan && item.plan.trim());
+                if (planItems.length === 0) return null;
+                const doneItems = planItems.filter(item => item.done);
+                return Math.round((doneItems.length / planItems.length) * 100);
+            }
+
+            function updateStatistics() {
+                const today = getNowDate();
+                
+                const todayDay = dayList.find(d => d.date === today);
+                const todayRate = calculateCompletionRate(todayDay);
+                document.getElementById('statToday').textContent = todayRate !== null ? todayRate + '%' : '-';
+
+                const now = new Date();
+                const sevenDaysAgo = new Date(now);
+                sevenDaysAgo.setDate(now.getDate() - 6);
+                const sevenDaysStart = `${sevenDaysAgo.getFullYear()}.${sevenDaysAgo.getMonth() + 1}.${sevenDaysAgo.getDate()}`;
+                
+                const recent7Days = dayList.filter(d => d.date >= sevenDaysStart && d.date <= today);
+                const rates7Days = recent7Days.map(d => calculateCompletionRate(d)).filter(r => r !== null);
+                const avg7Days = rates7Days.length > 0 ? Math.round(rates7Days.reduce((a, b) => a + b, 0) / rates7Days.length) : null;
+                document.getElementById('stat7Days').textContent = avg7Days !== null ? avg7Days + '%' : '-';
+
+                const thirtyDaysAgo = new Date(now);
+                thirtyDaysAgo.setDate(now.getDate() - 29);
+                const thirtyDaysStart = `${thirtyDaysAgo.getFullYear()}.${thirtyDaysAgo.getMonth() + 1}.${thirtyDaysAgo.getDate()}`;
+                
+                const recent30Days = dayList.filter(d => d.date >= thirtyDaysStart && d.date <= today);
+                const rates30Days = recent30Days.map(d => calculateCompletionRate(d)).filter(r => r !== null);
+                const avg30Days = rates30Days.length > 0 ? Math.round(rates30Days.reduce((a, b) => a + b, 0) / rates30Days.length) : null;
+                document.getElementById('stat30Days').textContent = avg30Days !== null ? avg30Days + '%' : '-';
+            }
+
+            // ========== 渲染左右视图 ==========
+            function renderSwiper() {
+                const swiper = document.getElementById('swiper');
+                swiper.innerHTML = '';
+
+                if (dayList.length === 0) {
+                    swiper.innerHTML = '<div class="swiper-item" style="align-items:center;justify-content:center;color:#aaa;">暂无页面，请新建一天</div>';
+                    updateDateDisplay();
+                    updateStatistics();
+                    return;
+                }
+
+                dayList.forEach((day, idx) => {
+                    const planItems = day.list.filter(item => item.plan && item.plan.trim());
+                    const actualItems = day.list.filter(item => item.actual && item.actual.trim());
+
+                    let planCards = '';
+                    if (planItems.length === 0) {
+                        planCards = '<div class="empty-note">📭 暂无计划</div>';
+                    } else {
+                        planCards = planItems.map((item, planIdx) => {
+                            const doneClass = item.done ? ' done' : '';
+                            const colorClass = item.color ? ` color-${item.color}` : ' color-default';
+                            const isFirst = planIdx === 0;
+                            const isLast = planIdx === planItems.length - 1;
+                            const sortClass = sortModeActive ? ' sort-mode' : '';
+                            return `<div class="plan-card${doneClass}${colorClass}${sortClass}" data-id="${item.id}" onclick="togglePlanDone(${idx},${item.id})" ondblclick="editPlanText(${idx},${item.id})">
+                                <div class="card-content">${escapeHTML(item.plan)}</div>
+                                <div class="move-btns">
+                                    <button class="move-btn" onclick="event.stopPropagation(); movePlanUp(${idx},${item.id})" ${isFirst ? 'disabled' : ''} title="上移">▲</button>
+                                    <button class="move-btn" onclick="event.stopPropagation(); movePlanDown(${idx},${item.id})" ${isLast ? 'disabled' : ''} title="下移">▼</button>
+                                </div>
+                            </div>`;
+                        }).join('');
+                    }
+
+                    let actualCards = '';
+                    if (actualItems.length === 0) {
+                        actualCards = '<div class="empty-note">📭 暂无记录</div>';
+                    } else {
+                        actualCards = actualItems.map(item => {
+                            const display = formatActualDisplay(item.actual);
+                            const colorClass = item.color ? ` color-${item.color}` : ' color-default';
+                            return `<div class="actual-card${colorClass}" data-id="${item.id}">${display}</div>`;
+                        }).join('');
+                    }
+
+                    const summaryText = day.summary || '';
+                    const summaryInner = summaryText ? escapeHTML(summaryText) : '<span class="placeholder">点击添加今日总结</span>';
+                    const placeholderClass = summaryText ? '' : ' placeholder';
+
+                    const itemDiv = document.createElement('div');
+                    itemDiv.className = 'swiper-item';
+                    itemDiv.innerHTML = `
+                        <div class="dual-panel">
+                            <div class="plan-column">
+                                <div class="column-header">
+                                    <button class="sort-btn${sortModeActive ? ' active' : ''}" onclick="toggleSortMode(${idx})" title="切换排序模式">↕ 排序</button>
+                                    <button class="expand-btn" onclick="openPlanFull(${idx})">展开 ›</button>
+                                </div>
+                                <div class="column-scroll" id="planScroll-${idx}">${planCards}</div>
+                            </div>
+                            <div class="divider-line"></div>
+                            <div class="actual-column">
+                                <div class="column-header">
+                                    <button class="expand-btn" onclick="openActualFull(${idx})">展开 ›</button>
+                                </div>
+                                <div class="column-scroll" id="actualScroll-${idx}">${actualCards}</div>
+                            </div>
+                        </div>
+                        <div class="summary-block" onclick="editSummary(${idx})">
+                            <div class="summary-label">💡 每日总结反思</div>
+                            <div class="summary-text${placeholderClass}" id="summary-${idx}">${summaryInner}</div>
+                        </div>
+                    `;
+                    swiper.appendChild(itemDiv);
+                });
+
+                updateDateDisplay();
+                updateStatistics();
+                moveSwiper(false);
+            }
+
+            function formatActualDisplay(actualText) {
+                if (actualText.includes('time-chip')) return actualText;
+                const match = actualText.match(/^—?\s*(\d{1,2}:\d{2})\s+(.*)/);
+                if (match) {
+                    return `<span class="time-chip">${match[1]}</span>${escapeHTML(match[2])}`;
+                }
+                return escapeHTML(actualText);
+            }
+
+            function updateDateDisplay() {
+                if (dayList.length > 0 && currentIndex < dayList.length) {
+                    document.getElementById('curDate').innerText = dayList[currentIndex].date;
+                } else {
+                    document.getElementById('curDate').innerText = getNowDate();
+                }
+            }
+
+            function moveSwiper(animate = true) {
+                const swiper = document.getElementById('swiper');
+                if (!animate) swiper.style.transition = 'none';
+                else swiper.style.transition = 'transform 0.32s cubic-bezier(0.25, 0.46, 0.45, 0.94)';
+                swiper.style.transform = `translateX(-${currentIndex * 100}vw)`;
+                updateDateDisplay();
+                if (!animate) {
+                    swiper.offsetHeight;
+                    swiper.style.transition = 'transform 0.32s cubic-bezier(0.25, 0.46, 0.45, 0.94)';
+                }
+            }
+
+            // ========== 计划操作 ==========
+            window.togglePlanDone = function(dayIdx, itemId) {
+                const day = dayList[dayIdx];
+                const item = day.list.find(x => x.id === itemId);
+                if (!item) return;
+                item.done = !item.done;
+                saveStorage();
+                updatePlanCardStyle(dayIdx, itemId, item);
+                updateStatistics();
+                showToast(item.done ? '已完成 ✓' : '取消完成');
+            };
+
+            function updatePlanCardStyle(dayIdx, itemId, item) {
+                const scroll = document.getElementById(`planScroll-${dayIdx}`);
+                if (!scroll) return;
+                const card = scroll.querySelector(`.plan-card[data-id="${itemId}"]`);
+                if (card) {
+                    if (item.done) card.classList.add('done');
+                    else card.classList.remove('done');
+                }
+            }
+
+            window.editPlanText = function(dayIdx, itemId) {
+                const day = dayList[dayIdx];
+                const item = day.list.find(x => x.id === itemId);
+                if (!item) return;
+                const newText = prompt('修改计划内容：', item.plan);
+                if (newText !== null && newText.trim() !== '') {
+                    item.plan = newText.trim();
+                    saveStorage();
+                    renderSwiper();
+                    showToast('计划已更新 ✓');
+                }
+            };
+
+            // ========== 添加条目（带颜色选择） ==========
+            window.addPlan = function() {
+                const val = prompt('输入新计划：');
+                if (!val || !val.trim()) return;
+                
+                pendingItemType = 'plan';
+                pendingItemText = val.trim();
+                selectedColor = 'default';
+                
+                document.querySelectorAll('.color-option').forEach(opt => opt.classList.remove('selected'));
+                document.querySelector('.color-option.default').classList.add('selected');
+                
+                document.getElementById('colorPickerMask').classList.add('show');
+                document.body.style.overflow = 'hidden';
+            };
+
+            function addPlanWithColor(text, color) {
+                dayList[currentIndex].list.push({
+                    id: Date.now(),
+                    plan: text,
+                    actual: '',
+                    done: false,
+                    color: color === 'default' ? undefined : color
+                });
+                saveStorage();
+                renderSwiper();
+                showToast('计划已添加 ✓');
+                setTimeout(() => {
+                    const el = document.getElementById(`planScroll-${currentIndex}`);
+                    if (el) el.scrollTop = el.scrollHeight;
+                }, 120);
+            }
+
+            window.addActual = function() {
+                const val = prompt('输入现实记录：');
+                if (!val || !val.trim()) return;
+                
+                pendingItemType = 'actual';
+                pendingItemText = val.trim();
+                selectedColor = 'default';
+                
+                document.querySelectorAll('.color-option').forEach(opt => opt.classList.remove('selected'));
+                document.querySelector('.color-option.default').classList.add('selected');
+                
+                document.getElementById('colorPickerMask').classList.add('show');
+                document.body.style.overflow = 'hidden';
+            };
+
+            function addActualWithColor(text, color) {
+                const d = new Date();
+                const h = String(d.getHours()).padStart(2, '0');
+                const m = String(d.getMinutes()).padStart(2, '0');
+                const timeStr = `${h}:${m}`;
+                dayList[currentIndex].list.push({
+                    id: Date.now(),
+                    plan: '',
+                    actual: `${timeStr} ${text}`,
+                    done: false,
+                    color: color === 'default' ? undefined : color
+                });
+                saveStorage();
+                renderSwiper();
+                showToast('现实记录已添加 ✓');
+                setTimeout(() => {
+                    const el = document.getElementById(`actualScroll-${currentIndex}`);
+                    if (el) el.scrollTop = el.scrollHeight;
+                }, 120);
+            }
+
+            // ========== 总结编辑 ==========
+            window.editSummary = function(idx) {
+                const summary = prompt('输入今日总结反思：', dayList[idx].summary || '');
+                if (summary !== null) {
+                    dayList[idx].summary = summary.trim();
+                    saveStorage();
+                    const el = document.getElementById(`summary-${idx}`);
+                    if (el) {
+                        const txt = summary.trim();
+                        if (txt) {
+                            el.innerHTML = escapeHTML(txt);
+                            el.classList.remove('placeholder');
+                        } else {
+                            el.innerHTML = '<span class="placeholder">点击添加今日总结</span>';
+                            el.classList.add('placeholder');
+                        }
+                    }
+                    showToast('总结已保存 ✓');
+                }
+            };
+
+            // ========== 全屏弹窗（带颜色显示，移除删除功能） ==========
+            window.openPlanFull = function(dayIdx) {
+                curFullDayIdx = dayIdx;
+                const day = dayList[dayIdx];
+                const items = day.list.filter(i => i.plan && i.plan.trim());
+                let html = items.length === 0 ? '<div style="text-align:center;color:#bbb;padding:40px;">暂无计划</div>' :
+                    items.map(i => {
+                        const doneClass = i.done ? ' done' : '';
+                        const colorClass = i.color ? ` color-${i.color}` : ' color-default';
+                        return `<div class="full-item${doneClass}${colorClass}" data-id="${i.id}" ondblclick="editFullPlan(${i.id})">${escapeHTML(i.plan)}</div>`;
+                    }).join('');
+                document.getElementById('planFullList').innerHTML = html;
+                document.getElementById('planFullMask').classList.add('show');
+                document.body.style.overflow = 'hidden';
+            };
+
+            window.closePlanFull = function() {
+                document.getElementById('planFullMask').classList.remove('show');
+                document.body.style.overflow = '';
+                renderSwiper();
+            };
+
+            window.editFullPlan = function(itemId) {
+                const day = dayList[curFullDayIdx];
+                const t = day.list.find(x => x.id === itemId);
+                if (!t) return;
+                const opt = prompt('1=修改内容 2=切换完成', '1');
+                if (opt === '1') {
+                    const nt = prompt('修改内容：', t.plan);
+                    if (nt !== null && nt.trim() !== '') { t.plan = nt.trim();
+                        saveStorage();
+                        window.openPlanFull(curFullDayIdx);
+                        renderSwiper(); }
+                } else if (opt === '2') { t.done = !t.done;
+                    saveStorage();
+                    window.openPlanFull(curFullDayIdx);
+                    renderSwiper(); }
+            };
+
+            window.openActualFull = function(dayIdx) {
+                curFullDayIdx = dayIdx;
+                const day = dayList[dayIdx];
+                const items = day.list.filter(i => i.actual && i.actual.trim());
+                let html = items.length === 0 ? '<div style="text-align:center;color:#bbb;padding:40px;">暂无记录</div>' :
+                    items.map(i => {
+                        const colorClass = i.color ? ` color-${i.color}` : ' color-default';
+                        return `<div class="full-item${colorClass}" data-id="${i.id}">${formatActualDisplay(i.actual)}</div>`;
+                    }).join('');
+                document.getElementById('actualFullList').innerHTML = html;
+                document.getElementById('actualFullMask').classList.add('show');
+                document.body.style.overflow = 'hidden';
+            };
+
+            window.closeActualFull = function() {
+                document.getElementById('actualFullMask').classList.remove('show');
+                document.body.style.overflow = '';
+                renderSwiper();
+            };
+
+            // ========== 新建一天（无限制版本） ==========
+            window.createNewDay = function() {
+                const daysInput = prompt('请输入想新建的未来天数（例如：1=明天，2=后天，7=一周后）：', '1');
+                if (daysInput === null) return;
+                const days = parseInt(daysInput);
+                if (isNaN(days) || days < 1) {
+                    showToast('请输入大于0的有效数字');
+                    return;
+                }
+                const targetDate = getFutureDate(days);
+                const has = dayList.some(d => d.date === targetDate);
+                if (has) {
+                    showToast(`${targetDate} 页面已存在！`);
+                    return;
+                }
+                dayList.push({
+                    date: targetDate,
+                    list: [],
+                    summary: ''
+                });
+                dayList.sort((a, b) => {
+                    const partsA = a.date.split('.').map(Number);
+                    const partsB = b.date.split('.').map(Number);
+                    const dateA = new Date(partsA[0], partsA[1] - 1, partsA[2]);
+                    const dateB = new Date(partsB[0], partsB[1] - 1, partsB[2]);
+                    return dateA - dateB;
+                });
+                saveStorage();
+                renderSwiper();
+                currentIndex = dayList.findIndex(d => d.date === targetDate);
+                moveSwiper();
+                showToast(`已新建 ${targetDate} 页面 ✓`);
+            };
+
+            // ========== 点击颜色选择器外部关闭 ==========
+            document.getElementById('colorPickerMask').addEventListener('click', function(e) {
+                if (e.target === this) {
+                    this.classList.remove('show');
+                    document.body.style.overflow = '';
+                    pendingItemType = null;
+                    pendingItemText = null;
+                    selectedColor = 'default';
+                }
+            });
+
+            // ========== 滑动事件 ==========
+            document.addEventListener('touchstart', e => {
+                startX = e.touches[0].clientX;
+                startY = e.touches[0].clientY;
+            }, { passive: true });
+            document.addEventListener('touchend', e => {
+                if (startX === 0 && startY === 0) return;
+                const dx = startX - e.changedTouches[0].clientX;
+                const dy = startY - e.changedTouches[0].clientY;
+                if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 45) {
+                    if (dx > 45 && currentIndex < dayList.length - 1) { currentIndex++;
+                        moveSwiper(); }
+                    if (dx < -45 && currentIndex > 0) { currentIndex--;
+                        moveSwiper(); }
+                }
+                startX = 0;
+                startY = 0;
+            });
+            document.addEventListener('keydown', e => {
+                if (e.key === 'ArrowLeft' && currentIndex > 0) { currentIndex--;
+                    moveSwiper(); }
+                if (e.key === 'ArrowRight' && currentIndex < dayList.length - 1) { currentIndex++;
+                    moveSwiper(); }
+            });
+
+            // ========== 启动 ==========
+            window.onload = function() {
+                loadStorage();
+                const today = getNowDate();
+                if (!dayList.some(d => d.date === today)) {
+                    dayList.push({ date: today, list: [], summary: '' });
+                    saveStorage();
+                }
+                currentIndex = dayList.findIndex(d => d.date === today);
+                if (currentIndex < 0) currentIndex = 0;
+                renderSwiper();
+                moveSwiper(false);
+            };
+            window.addEventListener('resize', () => moveSwiper(false));
+        })();
+    </script>
+</body>
+</html>
